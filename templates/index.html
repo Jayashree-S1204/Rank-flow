@@ -59,6 +59,7 @@
       <div class="mode-switch">
         <button class="mode-btn selected" id="sampleMode">✦ Preloaded sample</button>
         <button class="mode-btn" id="liveMode">↗ Live URL extraction</button>
+        <button class="mode-btn" id="customMode">⌘ Custom link network</button>
       </div>
       <div id="sampleBox" class="sample-box">
         <div class="sample-copy"><div class="sample-icon">✦</div><div><strong>10 ready-to-use webpages</strong><p>Includes an educational link graph with predefined connections. No internet fetching is needed.</p></div></div>
@@ -73,13 +74,20 @@
         </div>
         <div class="notice"><span>ⓘ</span><div>Live extraction fetches public HTML pages. Only hyperlinks between URLs in your submitted list become network connections. Some sites may block automated requests or require JavaScript.</div></div>
       </div>
+      <div id="customBox" class="live-box hidden">
+        <div class="input-toolbar"><div><strong>Webpage URLs</strong><p>Enter one URL per line. Page numbers follow this order.</p></div><span class="count-chip" id="customUrlCount">0 / 40 URLs</span></div>
+        <textarea id="customUrlInput" spellcheck="false" placeholder="https://page-a.example/&#10;https://page-b.example/&#10;https://page-c.example/"></textarea>
+        <div class="input-toolbar"><div><strong>Directed connections</strong><p>One connection per line: source page number,destination page number.</p></div></div>
+        <textarea id="edgeInput" spellcheck="false" class="edge-input" placeholder="1,2&#10;1,3&#10;2,3&#10;3,1"></textarea>
+        <div class="notice"><span>ⓘ</span><div>Example: <strong>1,2</strong> means webpage 1 links to webpage 2. Use the page numbers in the URL list. This mode does not fetch websites; it lets you test a known network reliably.</div></div>
+        <div class="input-bottom"><button class="button button-quiet" id="loadExampleNetwork">Load example connections</button><button class="button button-primary" id="analyzeCustom">Calculate PageRank <span>→</span></button></div>
+      </div>
       <div id="loading" class="loading hidden"><div class="spinner"></div><div><strong>Analyzing your webpage network…</strong><p id="loadingText">Preparing transition matrix</p></div></div>
       <div id="errorBox" class="error-box hidden"></div>
     </section>
 
     <section id="results" class="results-section hidden">
       <div class="section-heading"><div><div class="eyebrow">ANALYSIS OUTPUT</div><h3>Ranking results</h3><p id="resultSubtitle">Pages ordered by stationary probability.</p></div><button class="button button-quiet" id="downloadCsv">↓ Export CSV</button></div>
-      <p id="networkNotice" style="display:none;margin:12px 0;padding:12px 14px;border-radius:10px;background:#f0efff;color:#5147a8;font-size:13px;line-height:1.5"></p>
       <div class="results-layout">
         <div class="panel ranking-panel">
           <div class="panel-title"><div><h4>PageRank leaderboard</h4><p>Higher score means greater network importance.</p></div><span class="tiny-badge">RANKED</span></div>
@@ -97,6 +105,13 @@
         <div class="panel"><div class="panel-title"><div><h4>QR eigenvalue computation</h4><p>Repeated QR factorization: Aₖ = QₖRₖ, Aₖ₊₁ = RₖQₖ.</p></div></div><div class="metric-row"><span>QR iterations</span><strong id="qrIterations">—</strong></div><div class="metric-row"><span>Dominant eigenvalue</span><strong id="dominantEigen">—</strong></div><div class="metric-row"><span>Eigenvalue magnitude</span><strong id="dominantMagnitude">—</strong></div><div id="eigenList" class="eigen-list"></div></div>
         <div class="panel"><div class="panel-title"><div><h4>Markov chain convergence</h4><p>Stationary probability vector from power iteration.</p></div></div><div class="metric-row"><span>Power iterations</span><strong id="powerIterations">—</strong></div><div class="metric-row"><span>Convergence status</span><strong id="convergenceStatus">—</strong></div><div class="metric-row"><span>Damping factor</span><strong id="dampingValue">—</strong></div><div id="convergenceList" class="convergence-list"></div></div>
       </div>
+      <div class="panel qr-direct-panel">
+        <div class="panel-title"><div><h4>PageRank by QR Decomposition — Direct Linear-System Solution</h4><p>Following the capstone method: A = I − αPᵀ, b = ((1 − α)/n)1, A = QR, then solve Rx = Qᵀb by back-substitution.</p></div><span class="tiny-badge">QR SOLVE</span></div>
+        <div class="metric-grid compact-metrics"><div class="metric-tile"><span>System size</span><strong id="qrSystemSize">—</strong></div><div class="metric-tile"><span>Residual norm</span><strong id="qrResidual">—</strong></div><div class="metric-tile"><span>Max difference vs power</span><strong id="qrDifference">—</strong></div></div>
+        <div class="solution-vector"><strong>QR PageRank vector</strong><div id="qrSolutionVector" class="vector-values"></div></div>
+        <details class="matrix-details"><summary>Inspect A, Q, R and Qᵀb matrices</summary><div class="qr-matrices"><div><h5>System matrix A = I − αPᵀ</h5><div id="qrAMatrix" class="matrix-container"></div></div><div><h5>Orthogonal matrix Q</h5><div id="qrQMatrix" class="matrix-container"></div></div><div><h5>Upper triangular matrix R</h5><div id="qrRMatrix" class="matrix-container"></div></div></div><p class="formula-note">Transformed right-hand side Qᵀb: <span id="qrTransformedRhs"></span></p></details>
+      </div>
+      <div class="panel comparison-panel"><div class="panel-title"><div><h4>Power Iteration vs QR Direct Solution</h4><p>Both methods should produce nearly identical PageRank probabilities.</p></div><span class="tiny-badge">METHOD COMPARISON</span></div><div class="table-wrap"><table><thead><tr><th>WEBPAGE</th><th>POWER ITERATION</th><th>QR SOLUTION</th><th>ABSOLUTE DIFFERENCE</th></tr></thead><tbody id="methodComparisonBody"></tbody></table></div></div>
     </section>
 
     <footer>RankFlow <span>·</span> Educational PageRank demonstrator using Markov Chains and QR iteration.</footer>

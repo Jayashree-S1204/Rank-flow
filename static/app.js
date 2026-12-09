@@ -24,12 +24,15 @@ function setMode(next) {
   mode = next;
   $("sampleMode").classList.toggle("selected", mode === "sample");
   $("liveMode").classList.toggle("selected", mode === "live");
+  $("customMode").classList.toggle("selected", mode === "custom");
   $("sampleBox").classList.toggle("hidden", mode !== "sample");
   $("liveBox").classList.toggle("hidden", mode !== "live");
+  $("customBox").classList.toggle("hidden", mode !== "custom");
   clearError();
 }
 $("sampleMode").addEventListener("click", () => setMode("sample"));
 $("liveMode").addEventListener("click", () => setMode("live"));
+$("customMode").addEventListener("click", () => setMode("custom"));
 
 async function analyze(payload, loadingMessage) {
   clearError();
@@ -58,6 +61,33 @@ $("analyzeLive").addEventListener("click", () => {
   if (urls.length > 40) return showError("Please enter no more than 40 URLs.");
   analyze({mode:"live", pages: urls.map(url => ({url}))}, "Fetching submitted pages and extracting hyperlinks");
 });
+$("loadExampleNetwork").addEventListener("click", () => {
+  $("customUrlInput").value = [
+    "https://page-a.example/", "https://page-b.example/", "https://page-c.example/",
+    "https://page-d.example/", "https://page-e.example/"
+  ].join("\n");
+  $("edgeInput").value = ["1,2", "1,3", "2,3", "2,4", "3,1", "3,4", "4,5", "5,3"].join("\n");
+  updateCustomUrlCount();
+});
+function updateCustomUrlCount() {
+  const count = $("customUrlInput").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).length;
+  $("customUrlCount").textContent = `${count} / 40 URLs`;
+  $("customUrlCount").style.color = count > 40 ? "#c04c58" : "";
+}
+$("customUrlInput").addEventListener("input", updateCustomUrlCount);
+$("analyzeCustom").addEventListener("click", () => {
+  const urls = $("customUrlInput").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  const edgeLines = $("edgeInput").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean);
+  if (!urls.length) return showError("Enter at least one webpage URL.");
+  if (urls.length > 40) return showError("Please enter no more than 40 URLs.");
+  const edges = [];
+  for (let i=0; i<edgeLines.length; i++) {
+    const match = edgeLines[i].match(/^(\d+)\s*[,>]\s*(\d+)$/);
+    if (!match) return showError(`Connection line ${i+1} is invalid. Use source,destination (for example 1,2).`);
+    edges.push([Number(match[1]), Number(match[2])]);
+  }
+  analyze({mode:"custom", pages:urls.map(url=>({url})), edges}, "Building your custom link network and calculating PageRank");
+});
 $("urlInput").addEventListener("input", updateUrlCount);
 function updateUrlCount() {
   const count = $("urlInput").value.split(/\r?\n/).map(x=>x.trim()).filter(Boolean).length;
@@ -85,21 +115,7 @@ function renderResults(data) {
   $("statLinks").textContent = data.edge_count;
   $("statTop").textContent = results[0]?.name || "—";
   $("statQR").textContent = data.qr.iterations;
-  $("resultSubtitle").textContent = `${data.pages.length} pages · ${data.edge_count} directed links · ${data.mode === "sample" ? "Preloaded sample network" : "Live extraction"}`;
-  const notice = $("networkNotice");
-  if (notice) {
-    if (data.edge_count === 0) {
-      notice.textContent = data.mode === "live"
-        ? "No hyperlinks were detected between the URLs you submitted. Equal PageRank scores are expected for a network with no connecting links. Try URLs that link directly to one another."
-        : "The sample network unexpectedly contains no links. Please check the backend sample data.";
-      notice.style.display = "block";
-    } else {
-      notice.textContent = data.mode === "live"
-        ? `Detected ${data.edge_count} links between your submitted pages. Pages with different incoming link patterns can receive different scores.`
-        : `The educational sample includes ${data.edge_count} predefined links.`;
-      notice.style.display = "block";
-    }
-  }
+  $("resultSubtitle").textContent = `${data.pages.length} pages · ${data.edge_count} directed links · ${data.mode === "sample" ? "Preloaded sample network" : data.mode === "custom" ? "Custom link network" : "Live extraction"}`;
   $("rankingBody").innerHTML = results.map(row => `
     <tr><td>#${row.rank}</td><td class="page-cell"><a href="${esc(row.url)}" target="_blank" rel="noopener">${esc(row.name)}</a></td>
     <td>${row.incoming_links}</td><td class="score-value">${row.score.toFixed(6)}</td></tr>`).join("");
@@ -138,6 +154,29 @@ function renderComputation(data) {
   const hist = data.power.history;
   $("convergenceList").innerHTML = hist.slice(-5).map(x=>
     `<span class="convergence-chip">k=${x.iteration}: ${x.delta.toExponential(2)}</span>`).join("");
+  renderQrDirect(data);
+}
+function renderSmallMatrix(targetId, matrix) {
+  if (!matrix || !matrix.length) { $(targetId).innerHTML = "—"; return; }
+  const rows = matrix.map(row => `<tr>${row.map(v=>`<td>${Number(v).toFixed(4)}</td>`).join("")}</tr>`).join("");
+  $(targetId).innerHTML = `<table class="matrix-table"><tbody>${rows}</tbody></table>`;
+}
+function renderQrDirect(data) {
+  const qr = data.qr_direct;
+  if (!qr) return;
+  $("qrSystemSize").textContent = `${qr.system_matrix.length} × ${qr.system_matrix.length}`;
+  $("qrResidual").textContent = Number(qr.residual_norm).toExponential(3);
+  $("qrDifference").textContent = Number(qr.max_difference).toExponential(3);
+  $("qrSolutionVector").innerHTML = qr.solution.map((v,i)=>
+    `<span class="vector-chip">P${i+1}: ${Number(v).toFixed(6)}</span>`).join("");
+  $("qrTransformedRhs").textContent = `[${qr.transformed_rhs.map(v=>Number(v).toFixed(6)).join(", ")}]`;
+  renderSmallMatrix("qrAMatrix", qr.system_matrix);
+  renderSmallMatrix("qrQMatrix", qr.q_matrix);
+  renderSmallMatrix("qrRMatrix", qr.r_matrix);
+  $("methodComparisonBody").innerHTML = qr.comparison.map(row => `
+    <tr><td>${esc(row.name)}</td><td>${Number(row.power_score).toFixed(6)}</td>
+    <td class="score-value">${Number(row.qr_score).toFixed(6)}</td>
+    <td>${Number(row.absolute_difference).toExponential(2)}</td></tr>`).join("");
 }
 function renderNetwork(data) {
   const pages = data.pages, edges = data.edges, count = pages.length;

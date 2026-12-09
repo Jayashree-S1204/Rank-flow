@@ -183,8 +183,20 @@ def compute_pagerank(pages, edges, damping=0.85, tolerance=1e-12, max_iter=1000)
     google = damping * p.T + ((1.0 - damping) / n) * np.ones((n, n))
     eigenvalues, qr_history, qr_iterations, qr_matrix = qr_eigenvalues(google)
 
+    # Direct QR solution of the PageRank linear system from the capstone method:
+    # (I - d P^T)x = ((1-d)/n)1, with A = QR and R x = Q^T b.
+    a_system = np.eye(n, dtype=float) - damping * p.T
+    b_system = np.full(n, (1.0 - damping) / n, dtype=float)
+    q_factor, r_factor = np.linalg.qr(a_system)
+    qr_rhs = q_factor.T @ b_system
+    qr_solution = np.linalg.solve(r_factor, qr_rhs)
+    # Remove tiny floating-point drift and normalize for a probability vector.
+    qr_solution = np.maximum(qr_solution, 0.0)
+    qr_solution = qr_solution / qr_solution.sum()
+    qr_residual = float(np.linalg.norm(a_system @ qr_solution - b_system, ord=2))
+
     # Power iteration obtains the normalized dominant eigenvector (stationary
-    # distribution); QR iteration independently computes the eigenvalue spectrum.
+    # distribution); compare it with the independent direct QR solution.
     rank = np.ones(n, dtype=float) / n
     power_history = []
     for iteration in range(1, max_iter + 1):
@@ -227,6 +239,22 @@ def compute_pagerank(pages, edges, damping=0.85, tolerance=1e-12, max_iter=1000)
             "final_matrix": [[round(float(v), 8) for v in row] for row in qr_matrix]
         },
         "power": {"iterations": iteration, "history": power_history},
+        "qr_direct": {
+            "system_matrix": [[round(float(v), 8) for v in row] for row in a_system],
+            "q_matrix": [[round(float(v), 8) for v in row] for row in q_factor],
+            "r_matrix": [[round(float(v), 8) for v in row] for row in r_factor],
+            "rhs": [round(float(v), 10) for v in b_system],
+            "transformed_rhs": [round(float(v), 10) for v in qr_rhs],
+            "solution": [float(v) for v in qr_solution],
+            "residual_norm": qr_residual,
+            "comparison": [{
+                "name": pages[i]["name"],
+                "power_score": float(rank[i]),
+                "qr_score": float(qr_solution[i]),
+                "absolute_difference": float(abs(rank[i] - qr_solution[i]))
+            } for i in range(n)],
+            "max_difference": float(np.max(np.abs(rank - qr_solution)))
+        },
         "edge_count": len(edges),
         "damping": damping,
         "converged": bool(power_history and power_history[-1]["delta"] < tolerance)
@@ -253,6 +281,40 @@ def analyze():
             pages = SAMPLE["pages"]
             edges = [tuple(e) for e in SAMPLE["edges"]]
             extraction = {"successful": len(pages), "failed": 0, "details": [], "source": "Preloaded educational link network"}
+        elif mode == "custom":
+            raw_pages = data.get("pages", [])
+            raw_edges = data.get("edges", [])
+            if not isinstance(raw_pages, list) or not raw_pages:
+                return jsonify({"error": "Enter at least one webpage URL."}), 400
+            if len(raw_pages) > MAX_URLS:
+                return jsonify({"error": f"Maximum {MAX_URLS} URLs per analysis."}), 400
+            pages, seen = [], set()
+            for item in raw_pages:
+                raw = item.get("url", "") if isinstance(item, dict) else str(item)
+                url = normalize_url(raw)
+                if url in seen:
+                    raise ValueError(f"Duplicate webpage URL: {url}")
+                seen.add(url)
+                name = (item.get("name") if isinstance(item, dict) else None) or urlparse(url).netloc
+                pages.append({"name": str(name)[:80], "url": url})
+            if not isinstance(raw_edges, list):
+                raise ValueError("Connections must be supplied as a list of page-number pairs.")
+            edges_set = set()
+            for pair in raw_edges:
+                if not isinstance(pair, (list, tuple)) or len(pair) != 2:
+                    raise ValueError("Each connection must contain a source and destination page number.")
+                try:
+                    source, target = int(pair[0]) - 1, int(pair[1]) - 1
+                except (TypeError, ValueError):
+                    raise ValueError("Connection page numbers must be integers, starting at 1.")
+                if not (0 <= source < len(pages) and 0 <= target < len(pages)):
+                    raise ValueError(f"Connection {pair} refers to a page number outside 1–{len(pages)}.")
+                if source == target:
+                    raise ValueError("Self-links are not accepted. Connect two different pages.")
+                edges_set.add((source, target))
+            edges = sorted(edges_set)
+            extraction = {"successful": len(pages), "failed": 0, "details": [],
+                          "source": "User-defined educational link network"}
         elif mode == "live":
             raw_pages = data.get("pages", [])
             if not isinstance(raw_pages, list) or not raw_pages:
@@ -328,7 +390,6 @@ def history():
         ).fetchall()
     return jsonify([{"id": r[0], "created_at": r[1], "mode": r[2], "page_count": r[3]} for r in rows])
 
-# Ensure the database exists when deployed under Gunicorn as well as locally.
 init_db()
 
 if __name__ == "__main__":
