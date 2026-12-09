@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RankFlow | Web Page Ranking</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="#"><span class="brand-mark">R</span><span>RankFlow</span></a>
+    <div class="side-label">WORKSPACE</div>
+    <a class="nav-link active" href="#overview"><span>▦</span> Overview</a>
+    <a class="nav-link" href="#input"><span>↗</span> URL input</a>
+    <a class="nav-link" href="#results"><span>⌁</span> Rankings</a>
+    <a class="nav-link" href="#computation"><span>∑</span> Computation</a>
+    <div class="sidebar-bottom">
+      <div class="status-dot"></div><span>Backend connected</span>
+      <small id="apiStatus">Checking API…</small>
+    </div>
+  </aside>
+
+  <main class="main">
+    <header class="topbar">
+      <div><div class="eyebrow">ANALYTICS WORKSPACE</div><h1>Web Page Ranking</h1></div>
+      <div class="top-actions"><span class="live-pill"><i></i> SYSTEM READY</span><div class="avatar">RF</div></div>
+    </header>
+
+    <section id="overview" class="hero">
+      <div>
+        <div class="eyebrow light">MARKOV CHAINS · QR EIGEN COMPUTATION</div>
+        <h2>Discover which pages<br>carry the most influence.</h2>
+        <p>Build a link network, calculate its transition probabilities and rank every page using its stationary probability.</p>
+        <a class="hero-button" href="#input">Start an analysis <span>→</span></a>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="orbit orbit-one"></div><div class="orbit orbit-two"></div>
+        <div class="node n1">A</div><div class="node n2">B</div><div class="node n3">C</div>
+        <div class="node n4">D</div><div class="node n5">E</div><div class="node n6">F</div>
+        <div class="network-line l1"></div><div class="network-line l2"></div><div class="network-line l3"></div>
+        <div class="network-line l4"></div><div class="network-line l5"></div>
+      </div>
+    </section>
+
+    <section class="stats-grid">
+      <article class="stat-card"><div class="stat-icon purple">▤</div><span class="stat-label">PAGES ANALYZED</span><strong id="statPages">—</strong><small>In current analysis</small></article>
+      <article class="stat-card"><div class="stat-icon blue">↗</div><span class="stat-label">LINK CONNECTIONS</span><strong id="statLinks">—</strong><small>Detected network edges</small></article>
+      <article class="stat-card"><div class="stat-icon green">♛</div><span class="stat-label">TOP RANKED PAGE</span><strong class="stat-text" id="statTop">—</strong><small>Highest PageRank score</small></article>
+      <article class="stat-card"><div class="stat-icon orange">λ</div><span class="stat-label">QR ITERATIONS</span><strong id="statQR">—</strong><small>Eigenvalue computation</small></article>
+    </section>
+
+    <section id="input" class="panel input-panel">
+      <div class="section-heading">
+        <div><div class="eyebrow">DATA SOURCE</div><h3>Build your webpage network</h3><p>Load the sample network or submit your own URLs for live hyperlink extraction.</p></div>
+        <span class="step-tag">01 / INPUT</span>
+      </div>
+      <div class="mode-switch">
+        <button class="mode-btn selected" id="sampleMode">✦ Preloaded sample</button>
+        <button class="mode-btn" id="liveMode">↗ Live URL extraction</button>
+      </div>
+      <div id="sampleBox" class="sample-box">
+        <div class="sample-copy"><div class="sample-icon">✦</div><div><strong>10 ready-to-use webpages</strong><p>Includes an educational link graph with predefined connections. No internet fetching is needed.</p></div></div>
+        <button class="button button-primary" id="loadSample">Load sample data <span>→</span></button>
+      </div>
+      <div id="liveBox" class="live-box hidden">
+        <div class="input-toolbar"><div><strong>Website URL list</strong><p>Paste one URL per line. Up to 40 URLs per analysis.</p></div><span class="count-chip" id="urlCount">0 / 40 URLs</span></div>
+        <textarea id="urlInput" spellcheck="false" placeholder="https://www.wikipedia.org/&#10;https://www.google.com/&#10;https://github.com/&#10;https://stackoverflow.com/"></textarea>
+        <div class="input-bottom">
+          <div class="input-tools"><label class="button button-quiet upload-label">↑ Import .txt / .csv<input type="file" id="fileInput" accept=".txt,.csv"></label><button class="text-button" id="clearUrls">Clear all</button></div>
+          <button class="button button-primary" id="analyzeLive">Extract links & rank <span>→</span></button>
+        </div>
+        <div class="notice"><span>ⓘ</span><div>Live extraction fetches public HTML pages. Only hyperlinks between URLs in your submitted list become network connections. Some sites may block automated requests or require JavaScript.</div></div>
+      </div>
+      <div id="loading" class="loading hidden"><div class="spinner"></div><div><strong>Analyzing your webpage network…</strong><p id="loadingText">Preparing transition matrix</p></div></div>
+      <div id="errorBox" class="error-box hidden"></div>
+    </section>
+
+    <section id="results" class="results-section hidden">
+      <div class="section-heading"><div><div class="eyebrow">ANALYSIS OUTPUT</div><h3>Ranking results</h3><p id="resultSubtitle">Pages ordered by stationary probability.</p></div><button class="button button-quiet" id="downloadCsv">↓ Export CSV</button></div>
+      <div class="results-layout">
+        <div class="panel ranking-panel">
+          <div class="panel-title"><div><h4>PageRank leaderboard</h4><p>Higher score means greater network importance.</p></div><span class="tiny-badge">RANKED</span></div>
+          <div class="table-wrap"><table><thead><tr><th>RANK</th><th>WEBPAGE</th><th>INCOMING</th><th>PAGE SCORE</th></tr></thead><tbody id="rankingBody"></tbody></table></div>
+        </div>
+        <div class="panel chart-panel"><div class="panel-title"><div><h4>Score distribution</h4><p>Relative importance by page.</p></div></div><div id="scoreChart" class="bar-chart"></div></div>
+      </div>
+      <div class="panel network-panel"><div class="panel-title"><div><h4>Link network</h4><p>Arrows represent hyperlinks from one submitted page to another.</p></div><span class="tiny-badge">NETWORK GRAPH</span></div><div id="networkGraph" class="network-graph"></div></div>
+    </section>
+
+    <section id="computation" class="computation-section hidden">
+      <div class="section-heading"><div><div class="eyebrow">MATHEMATICAL ENGINE</div><h3>Inside the computation</h3><p>Inspect the matrix, QR eigenvalue output and stationary distribution.</p></div><span class="step-tag">02 / COMPUTE</span></div>
+      <div class="panel matrix-panel"><div class="panel-title"><div><h4>Google transition matrix</h4><p id="matrixDescription">Column-stochastic matrix used for PageRank.</p></div><span class="tiny-badge">MATRIX</span></div><div id="matrixContainer" class="matrix-container"></div></div>
+      <div class="computation-grid">
+        <div class="panel"><div class="panel-title"><div><h4>QR eigenvalue computation</h4><p>Repeated QR factorization: Aₖ = QₖRₖ, Aₖ₊₁ = RₖQₖ.</p></div></div><div class="metric-row"><span>QR iterations</span><strong id="qrIterations">—</strong></div><div class="metric-row"><span>Dominant eigenvalue</span><strong id="dominantEigen">—</strong></div><div class="metric-row"><span>Eigenvalue magnitude</span><strong id="dominantMagnitude">—</strong></div><div id="eigenList" class="eigen-list"></div></div>
+        <div class="panel"><div class="panel-title"><div><h4>Markov chain convergence</h4><p>Stationary probability vector from power iteration.</p></div></div><div class="metric-row"><span>Power iterations</span><strong id="powerIterations">—</strong></div><div class="metric-row"><span>Convergence status</span><strong id="convergenceStatus">—</strong></div><div class="metric-row"><span>Damping factor</span><strong id="dampingValue">—</strong></div><div id="convergenceList" class="convergence-list"></div></div>
+      </div>
+    </section>
+
+    <footer>RankFlow <span>·</span> Educational PageRank demonstrator using Markov Chains and QR iteration.</footer>
+  </main>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
