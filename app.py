@@ -1,4 +1,3 @@
-import os
 from flask import Flask, request, jsonify, render_template
 from urllib.parse import urlparse, urljoin, urldefrag, urlunparse
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -11,6 +10,7 @@ import socket
 import re
 import json
 import time
+import os
 
 app = Flask(__name__)
 DB_PATH = os.path.join(os.path.dirname(__file__), "rankflow.db")
@@ -328,6 +328,8 @@ def history():
         ).fetchall()
     return jsonify([{"id": r[0], "created_at": r[1], "mode": r[2], "page_count": r[3]} for r in rows])
 
+# Ensure the database exists when deployed under Gunicorn as well as locally.
+init_db()
+
 if __name__ == "__main__":
-    init_db()
     app.run(debug=True, host="127.0.0.1", port=5000)

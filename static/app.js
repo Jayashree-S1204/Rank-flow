@@ -86,6 +86,20 @@ function renderResults(data) {
   $("statTop").textContent = results[0]?.name || "—";
   $("statQR").textContent = data.qr.iterations;
   $("resultSubtitle").textContent = `${data.pages.length} pages · ${data.edge_count} directed links · ${data.mode === "sample" ? "Preloaded sample network" : "Live extraction"}`;
+  const notice = $("networkNotice");
+  if (notice) {
+    if (data.edge_count === 0) {
+      notice.textContent = data.mode === "live"
+        ? "No hyperlinks were detected between the URLs you submitted. Equal PageRank scores are expected for a network with no connecting links. Try URLs that link directly to one another."
+        : "The sample network unexpectedly contains no links. Please check the backend sample data.";
+      notice.style.display = "block";
+    } else {
+      notice.textContent = data.mode === "live"
+        ? `Detected ${data.edge_count} links between your submitted pages. Pages with different incoming link patterns can receive different scores.`
+        : `The educational sample includes ${data.edge_count} predefined links.`;
+      notice.style.display = "block";
+    }
+  }
   $("rankingBody").innerHTML = results.map(row => `
     <tr><td>#${row.rank}</td><td class="page-cell"><a href="${esc(row.url)}" target="_blank" rel="noopener">${esc(row.name)}</a></td>
     <td>${row.incoming_links}</td><td class="score-value">${row.score.toFixed(6)}</td></tr>`).join("");
